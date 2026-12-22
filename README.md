@@ -29,6 +29,8 @@ The site updates through [Git Updater](https://git-updater.com/). The `Release A
 
 The [release workflow](.github/workflows/release.yml) checks the version, builds the ZIP and publishes the release. Git Updater reads the version number from `main`, so don't push a version bump without its tag.
 
+The run takes about a minute. Check that the new [release](https://github.com/crweiner/chandler-site-meta/releases) lists `chandler-site-meta.zip` before updating the site.
+
 ## Testing
 
 The browser checks are read-only and need a local copy of the site's content:
