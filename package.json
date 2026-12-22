@@ -1,0 +1,10 @@
+{
+  "name": "chandler-site-meta-checks",
+  "private": true,
+  "scripts": {
+    "test": "node tests/metadata-regressions.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.57.0"
+  }
+}

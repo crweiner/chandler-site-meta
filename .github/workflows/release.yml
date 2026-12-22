@@ -1,0 +1,83 @@
+name: Release plugin ZIP
+
+# Push a version tag (such as 1.0.2) to build the ZIP and publish the release.
+# Creating a release with a new tag in the GitHub UI also pushes the tag, so
+# that release gets the ZIP too. Pushes to main and pull requests only build.
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check the ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check PHP syntax on the oldest and newest supported versions
+        run: |
+          set -euo pipefail
+          for version in 7.4 8.4; do
+            docker run --rm -v "$PWD:/app:ro" "php:$version-cli-alpine" php -l /app/chandler-site-meta.php
+          done
+
+      - name: Check the version header matches the tag
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^ \* Version:[[:space:]]*//p' chandler-site-meta.php | head -n1 | tr -d '\r')"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the plugin Version header $version."
+            exit 1
+          fi
+
+      - name: Build the ZIP
+        run: git archive --format=zip --prefix=chandler-site-meta/ HEAD -o chandler-site-meta.zip
+
+      - name: Check the ZIP contents
+        run: |
+          set -euo pipefail
+          printf '%s\n' chandler-site-meta/ chandler-site-meta/LICENSE chandler-site-meta/chandler-site-meta.php > expected.txt
+          unzip -Z1 chandler-site-meta.zip | LC_ALL=C sort > actual.txt
+          diff expected.txt actual.txt
+          unzip -p chandler-site-meta.zip chandler-site-meta/chandler-site-meta.php | grep -q '^ \* Release Asset: true$'
+
+      - name: Keep the ZIP for the release job
+        uses: actions/upload-artifact@v7
+        with:
+          name: chandler-site-meta
+          path: chandler-site-meta.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the built ZIP
+        uses: actions/download-artifact@v8
+        with:
+          name: chandler-site-meta
+
+      - name: Publish the release with its ZIP
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" chandler-site-meta.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" chandler-site-meta.zip --verify-tag --generate-notes --title "Chandler Site Metadata $GITHUB_REF_NAME"
+          fi
